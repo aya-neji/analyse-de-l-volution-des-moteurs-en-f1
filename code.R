@@ -8,7 +8,7 @@ suppressPackageStartupMessages({
 options(stringsAsFactors = FALSE, scipen = 999, digits = 7)
 set.seed(2026)
 # Scraping
-# ---- 1. Constants & Logic ----------------------------------------------------
+# ---- 1. parametres ----------------------------------------------------
 BASE <- "https://www.formula1.com"
 RESULTS_PATH <- "en/results"
 DELAY <- c(1.5, 3.5)
@@ -233,7 +233,7 @@ inspect_raw <- function(raw, n = 3) {
 }
 raw_test <- scrape_years(YEARS_TEST)
 inspect_raw(raw_test)
-# -- 3- fiabilite-------------------------
+# -- 3- fiabilité-------------------------
 # 1. tableau dnf vs non dnf
 is_dnf_status <- function(x) {
   s <- str_to_lower(str_squish(coalesce(as.character(x), "")))
@@ -317,7 +317,7 @@ p_reliability <- ggplot(plot_era_df, aes(x = era, y = dnf_rate, fill = era)) +
   theme_f1()
 
 print(p_reliability)
-# ---- 4. Speed Evolution on Reference Circuits (In-Memory) -------------------
+# ---- 4. évolution de vitesse -------------------
 parse_lap_sec <- function(t_str) {
   s <- str_squish(coalesce(as.character(t_str), ""))
   ifelse(
@@ -342,7 +342,7 @@ map_ref_circuit <- function(gp_slug) {
   )
 }
 
-# 1. Pole position times (P1 / fastest qualifying time) on reference circuits
+# 1. position p1 sur les circuits de refernce
 pole_speeds <- raw_test$qualif |>
   mutate(
     year = as.integer(year),
@@ -365,7 +365,7 @@ pole_speeds <- raw_test$qualif |>
     .groups = "drop"
   )
 
-# 2. Race fastest lap time and average speed (km/h) on reference circuits
+# 2. fastest lap time durant une course
 fl_speeds <- raw_test$fastest |>
   mutate(
     year = as.integer(year),
@@ -385,7 +385,7 @@ fl_speeds <- raw_test$fastest |>
 
 speed_summary <- full_join(pole_speeds, fl_speeds, by = c("year", "era", "circuit")) |>
   arrange(circuit, year)
-# ---- 4c. Courbes Qualification vs Course + Écarts entre ères + Print vmoy ----
+# ---- 4c. Courbes Qualification , ecart max , vitesse moyenne----
 fmt_fr <- function(x, d = 1) {
   ifelse(is.na(x), "NA", sub("\\.", ",", sprintf(paste0("%.", d, "f"), x)))
 }
@@ -405,7 +405,7 @@ circuit_len_ref <- tibble::tribble(
 
 ref_circuits <- c("Monza", "Silverstone", "Spa-Francorchamps", "Suzuka", "Monaco")
 
-# 1. Table de vitesse par saison / circuit / ère (priorité à max_avg_kmh, repli longueur / temps)
+# 1. table de vitesse par saison
 speed_era_df <- speed_summary |>
   dplyr::left_join(circuit_len_ref, by = "circuit") |>
   dplyr::mutate(
@@ -419,7 +419,7 @@ speed_era_df <- speed_summary |>
   ) |>
   dplyr::filter(!is.na(era), circuit %in% ref_circuits, is.finite(speed_metric))
 
-# 2. Grille complète des 15 couples (5 circuits x 3 ères)
+# 2. plan complet (5 circuits x 3 ères)
 vm_15 <- speed_era_df |>
   dplyr::group_by(circuit, era) |>
   dplyr::summarise(vmoy = mean(speed_metric), .groups = "drop") |>
@@ -430,7 +430,7 @@ vm_15 <- speed_era_df |>
   ) |>
   dplyr::arrange(era, circuit)
 
-# 3. Moyenne par ère = somme des 5 vmoy de circuits / 5
+# 3. moyenne par ère = somme des 5 vmoy de circuits / 5
 vm_era_5 <- vm_15 |>
   dplyr::group_by(era) |>
   dplyr::summarise(
@@ -440,7 +440,7 @@ vm_era_5 <- vm_15 |>
     .groups = "drop"
   )
 
-# 4. Écarts moyens entre ères (sur la base des circuits disponibles)
+# 4. ecarts moyens entre ères
 ecart_wide <- vm_15 |>
   dplyr::select(circuit, era, vmoy) |>
   tidyr::pivot_wider(names_from = era, values_from = vmoy)
@@ -471,7 +471,7 @@ subtitle_ecarts <- paste(
   collapse = " | "
 )
 
-# 5. Graphique en courbes 
+# 5. courbe
 speed_long <- speed_summary |>
   dplyr::select(
     year, era, circuit,
@@ -505,7 +505,7 @@ p_pace_compare <- ggplot(speed_long, aes(x = year_f, y = seconds, color = sessio
 
 print(p_pace_compare)
 
-# 6. Affichage console en phrases : 15 vmoy (5 circuits x 3 ères) + 3 vmoy d'ère (/ 5)
+# 6. affichage des  15 vmoy (5 circuits x 3 ères) et 3 vmoy d'ère (/ 5)
 cat("\n--- Vitesses moyennes par circuit et par ère (15 valeurs) ---\n")
 for (i in seq_len(nrow(vm_15))) {
   cat(sprintf(
@@ -526,7 +526,7 @@ for (i in seq_len(nrow(vm_era_5))) {
   ))
 }
 
-# ---- 5. Constructor / Engine Dominance Analysis (In-Memory) -----------------
+# ---- 5. dominance -----------------
 extract_engine <- function(team_str) {
   t <- str_to_lower(str_squish(coalesce(as.character(team_str), "")))
   case_when(
@@ -556,7 +556,7 @@ dominance_clean <- raw_test$results |>
   ) |>
   filter(!is.na(era))
 
-# 1. Part des victoires (s_k) par motoriste et par saison
+# 1. part des victoires par motoriste et par saison : Sk
 engine_season_dom <- dominance_clean |>
   group_by(year, era, engine) |>
   summarise(
@@ -573,7 +573,7 @@ engine_season_dom <- dominance_clean |>
   ) |>
   ungroup()
 
-# Résumé par saison : top motoriste + % victoires + HHI (0..10000)
+# résumé par saison
 season_dominance_summary <- engine_season_dom |>
   group_by(year, era) |>
   summarise(
@@ -586,7 +586,7 @@ season_dominance_summary <- engine_season_dom |>
   ) |>
   arrange(year)
 
-# 2. Graphique : Top motoriste (% victoires) + HHI sur chaque barre
+# 2. figure 3
 p_dominance <- ggplot(season_dominance_summary, aes(x = factor(year), y = top_engine_win_share, fill = era)) +
   geom_col(width = 0.6) +
   geom_text(
@@ -631,7 +631,7 @@ print(p_pace_compare)
 windows(width = 10, height = 6, title = "3 - Dominance")
 print(p_dominance)
 
-# ---- Export Ready-to-Paste Summaries for Datawrapper -----------------------
+# ---- Export Ready-to-Paste Summaries for Datawrapper (partie datawrapper pou le poster)-----------------------
 setwd("c:/f1")
 
 # 1. Reliability summary by era (adjust column names if your era summary uses slightly different names)
@@ -658,7 +658,7 @@ dw_dominance <- season_dominance_summary |>
   mutate(
     Motoriste_Dominant = if_else(
       year == 2025L & dominant_engine == "McLaren",
-      "Mercedes", # à ajuster si tu as la vraie PU 2025 dans tes données
+      "Mercedes", 
       dominant_engine
     )
   ) |>
